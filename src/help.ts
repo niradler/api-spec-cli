@@ -28,6 +28,7 @@ COMMANDS:
   policy             Call-blocking rules
   usage [name]       Call-count ranking
   mcp                Serve specs as an MCP gateway
+  mount <name> <dir> Mount MCP tools with MCPFS (experimental, Linux)
   import <file>      Register servers from mcp.json
   validate <src>     Check an OpenAPI spec
   skill install      Install the agent guide (spec skill path prints it)
@@ -124,6 +125,11 @@ Deny rules checked on spec call.
   --local writes .spec-cli/policy.json; --policies-path <dir> for per-spec files.`,
   usage: `spec usage [name]
 Recorded call counts; with a name, that spec's operations ranked. SPEC_NO_USAGE=1 disables.`,
+  mount: `spec mount <registered-mcp> <empty-directory>   (experimental)
+Run on Linux or inside WSL2 with /dev/fuse, fusermount3 and mcpfs-fusefs on PATH.
+Mount only trusted servers. Use HTTPS for credentials or custom headers. For interactive OAuth, run spec auth <name> first.
+List the executables in <directory>/tools. Use --help on a tool to inspect its arguments.
+Keep the command in the foreground. Press Ctrl-C to unmount.`,
   mcp: `spec mcp [--transport stdio|http] [--mode meta|tools] [--specs a,b] [--tools a.t1,b.t2] [--labels a,b]
 Serve registered specs over MCP. Meta mode tools: list_specs, list_tools, search_tools, get_tool, call_tool.
   --host <host> --port <port> --auth env:TOKEN   HTTP (/mcp, add ?mode=tools&specs=a)

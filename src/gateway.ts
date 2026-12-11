@@ -32,6 +32,7 @@ export type GatewayMode = "meta" | "tools";
 
 export interface GatewaySelection {
   mode: GatewayMode;
+  toolsOnly?: boolean;
   specs?: string[];
   tools?: string[];
   labels?: string[];
@@ -209,12 +210,14 @@ export function createGatewayServer(
   const server = new Server(
     { name: "spec-cli", version: VERSION },
     {
-      capabilities: { tools: {}, resources: {}, prompts: {} },
+      capabilities: selection.toolsOnly ? { tools: {} } : { tools: {}, resources: {}, prompts: {} },
       instructions:
         (selection.mode === "meta"
           ? "Discover tools with list_specs, list_tools/search_tools, then get_tool and call_tool."
           : "Call the exposed tools directly using their input schemas.") +
-        " MCP resources and prompts are relayed as spec://<spec>/<uri> and <spec>.<prompt>. URL filters restrict available specs and tools.",
+        (selection.toolsOnly
+          ? ""
+          : " MCP resources and prompts are relayed as spec://<spec>/<uri> and <spec>.<prompt>. URL filters restrict available specs and tools."),
     }
   );
   server.setRequestHandler(ListToolsRequestSchema, async (request) => {
@@ -234,6 +237,18 @@ export function createGatewayServer(
       throw new McpError(ErrorCode.InternalError, "Unable to list available tools");
     }
   });
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    try {
+      const { name, arguments: args = {} } = request.params;
+      if (selection.mode === "meta") return await handleMetaTool(catalog, name, args);
+      const tool = (await catalog.tools()).find((item) => directToolName(item.id) === name);
+      if (!tool) throw new Error("Unavailable tool");
+      return await catalog.call(tool.id, args);
+    } catch {
+      return errorResult("Tool unavailable, blocked by policy, or upstream request failed.");
+    }
+  });
+  if (selection.toolsOnly) return server;
   server.setRequestHandler(ListResourcesRequestSchema, async (request) => {
     try {
       const { items, nextCursor } = cursorPage(await catalog.resources(), request.params?.cursor);
@@ -304,17 +319,6 @@ export function createGatewayServer(
         ErrorCode.InvalidParams,
         "Prompt unavailable, blocked by policy, or upstream request failed."
       );
-    }
-  });
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    try {
-      const { name, arguments: args = {} } = request.params;
-      if (selection.mode === "meta") return await handleMetaTool(catalog, name, args);
-      const tool = (await catalog.tools()).find((item) => directToolName(item.id) === name);
-      if (!tool) throw new Error("Unavailable tool");
-      return await catalog.call(tool.id, args);
-    } catch {
-      return errorResult("Tool unavailable, blocked by policy, or upstream request failed.");
     }
   });
   return server;

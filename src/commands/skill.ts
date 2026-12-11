@@ -4,13 +4,10 @@ import { fileURLToPath } from "node:url";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "../args.ts";
 import { out } from "../output.ts";
+import { isStandaloneBinary } from "../runtime.ts";
 
 const SKILL_NAME = "spec-cli";
 
-function isStandaloneBinary(): boolean {
-  const runtime = globalThis as { Bun?: { isStandaloneExecutable?: boolean } };
-  return runtime.Bun?.isStandaloneExecutable === true;
-}
 const BUNDLED = join(
   dirname(fileURLToPath(import.meta.url)),
   ...(isStandaloneBinary() ? [] : [".."]),

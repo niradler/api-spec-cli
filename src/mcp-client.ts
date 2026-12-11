@@ -7,7 +7,7 @@ import {
   UnauthorizedError,
   type OAuthClientProvider,
 } from "@modelcontextprotocol/sdk/client/auth.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { ClientCredentialsProvider } from "@modelcontextprotocol/sdk/client/auth-extensions.js";
 import { McpAuthRequiredError, SpecCliOAuthProvider } from "./oauth/provider.ts";
 import { getClientSecret } from "./oauth/tokens.ts";
@@ -24,6 +24,7 @@ export type McpConnectTarget = McpEntry & { name?: string };
 
 export interface McpSessionOptions {
   interactiveAuth?: boolean;
+  anonymousHttpOnly?: boolean;
 }
 
 export interface McpSession {
@@ -34,6 +35,7 @@ export interface McpSession {
 interface SessionState {
   clients: Set<Client>;
   interactiveAuth: boolean;
+  anonymousHttpOnly: boolean;
 }
 
 const activeClients = new Set<Client>();
@@ -47,8 +49,11 @@ export async function closeMcpClients(): Promise<void> {
   await closeAll(activeClients);
 }
 
-export function createMcpSession({ interactiveAuth = false }: McpSessionOptions = {}): McpSession {
-  const state: SessionState = { clients: new Set(), interactiveAuth };
+export function createMcpSession({
+  interactiveAuth = false,
+  anonymousHttpOnly = false,
+}: McpSessionOptions = {}): McpSession {
+  const state: SessionState = { clients: new Set(), interactiveAuth, anonymousHttpOnly };
   return {
     run: (fn) => sessionStorage.run(state, fn),
     close: () => closeAll(state.clients),
@@ -76,6 +81,32 @@ function authProviderFor(
       });
 }
 
+class MountTransportError extends Error {}
+
+export function validateMountEndpoint(spec: McpConnectTarget): void {
+  if (spec.type === "stdio") return;
+  const url = new URL(envUrlOverride() ?? spec.url);
+  if (url.protocol === "https:") return;
+  const headers = mergeHeaders(spec.headers, envHeaderOverrides());
+  if (
+    url.protocol !== "http:" ||
+    Object.keys(headers).length ||
+    spec.oauthFlow ||
+    url.username ||
+    url.password
+  )
+    throw new MountTransportError(
+      "Use HTTPS for a mounted MCP with credentials or custom headers."
+    );
+}
+
+// OAuth discovery may select a token endpoint on a different origin from the MCP server.
+const fetchOverHttps: FetchLike = (url, init) => {
+  if (new URL(url).protocol !== "https:")
+    throw new MountTransportError("Use HTTPS for authenticated MCPFS connections.");
+  return fetch(url, { ...init, redirect: "manual" });
+};
+
 function createTransport(spec: McpConnectTarget): Transport {
   if (spec.type === "stdio") {
     const env = expandSecretsMap(spec.env ?? {});
@@ -92,8 +123,13 @@ function createTransport(spec: McpConnectTarget): Transport {
   if (spec.type === "sse" || spec.type === "http") {
     const headers = expandSecretsMap(mergeHeaders(spec.headers, envHeaderOverrides()));
     const url = new URL(envUrlOverride() ?? spec.url);
+    const protectedSession = sessionStorage.getStore()?.anonymousHttpOnly;
+    const anonymousOnly = protectedSession && url.protocol !== "https:";
+    if (anonymousOnly) validateMountEndpoint(spec);
     const options = {
-      authProvider: hasHeader(headers, "authorization") ? undefined : authProviderFor(spec),
+      authProvider:
+        anonymousOnly || hasHeader(headers, "authorization") ? undefined : authProviderFor(spec),
+      ...(protectedSession && !anonymousOnly ? { fetch: fetchOverHttps } : {}),
       requestInit: Object.keys(headers).length > 0 ? { headers } : undefined,
     };
     return spec.type === "sse"
@@ -135,7 +171,7 @@ export async function createMcpClient(spec: McpConnectTarget): Promise<Client> {
       return await connect(spec);
     } catch (e) {
       lastError = e;
-      if (isAuthError(e)) break;
+      if (isAuthError(e) || e instanceof MountTransportError) break;
       if (attempt < maxRetries) {
         await new Promise((r) => setTimeout(r, Math.min(retryDelay * Math.pow(2, attempt), 5000)));
       }

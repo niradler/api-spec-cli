@@ -44,8 +44,10 @@ const mcpSpec = {
   })),
 };
 const requests = [];
+let mcpRequestCount = 0;
 const upstream = createServer(async (req, res) => {
   if (req.url === "/mcp") {
+    mcpRequestCount++;
     const server = new Server({ name: "fixture", version: "1" }, { capabilities: { tools: {} } });
     server.setRequestHandler(ListToolsRequestSchema, async (request) =>
       request.params?.cursor
@@ -424,6 +426,42 @@ test("should launch real CLI stdio in both modes against an isolated registry", 
     }
   }
 });
+test("should expose only permitted tools from the exact mounted MCP registration", async () => {
+  const directory = join(homedir(), "mount-spec-home");
+  mkdirSync(directory, { recursive: true });
+  const name = "mounted-server";
+  const file = join(directory, "registry.json");
+  const mountedRegistry = { ...registry, mcp: { ...registry.mcp, [name]: registry.mcp.upstream } };
+  writeFileSync(file, JSON.stringify(mountedRegistry));
+  const client = new Client({ name: "mount-test", version: "1" });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [join(root, "src/bin.ts"), "mcp", `--mount-spec=${name}`],
+    env: { ...process.env, SPEC_HOME: directory },
+    cwd: homedir(),
+    stderr: "pipe",
+  });
+  try {
+    await client.connect(transport);
+    assert.equal(client.getServerCapabilities().resources, undefined);
+    const tools = (await client.listTools()).tools.map((tool) => tool.name);
+    const echo = directToolName(`${name}.echo`);
+    assert.deepEqual(tools.sort(), [echo, directToolName(`${name}.fail`)].sort());
+    const args = { value: 17 };
+    assert.equal((await client.callTool({ name: echo, arguments: args })).isError, false);
+    const before = mcpRequestCount;
+    mountedRegistry.mcp[name] = { ...registry.mcp.upstream, headers: { "X-Test": "fixture" } };
+    writeFileSync(file, JSON.stringify(mountedRegistry));
+    assert.equal((await client.callTool({ name: echo, arguments: args })).isError, true);
+    assert.equal(mcpRequestCount, before);
+    mountedRegistry.mcp[name] = { ...registry.mcp.upstream, enabled: false };
+    writeFileSync(file, JSON.stringify(mountedRegistry));
+    assert.equal((await client.callTool({ name: echo, arguments: args })).isError, true);
+  } finally {
+    await client.close();
+  }
+});
+
 test("should fetch upstream metadata through the existing MCP client", async () => {
   const spec = await fetchSpec({
     _section: "mcp",
