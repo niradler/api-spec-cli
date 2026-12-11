@@ -1,5 +1,6 @@
 import yargs, { type Argv, type CommandModule, type Options } from "yargs";
 import { mcpCmd } from "./commands/mcp.ts";
+import { mountCmd } from "./commands/mount.ts";
 import { listOperations } from "./commands/list.ts";
 import { showOperation } from "./commands/show.ts";
 import { callOperation } from "./commands/call.ts";
@@ -50,6 +51,13 @@ const sourceOptions = { ...specSourceOptions, ...overrideOptions };
 
 const commands = (rest: string[]): CommandModule[] => [
   {
+    command: "mount <name> <directory>",
+    describe: "Mount a registered MCP's tools with native MCPFS (experimental, Linux)",
+    builder: (y: Argv) =>
+      y.positional("name", { type: "string" }).positional("directory", { type: "string" }),
+    handler: (argv) => mountCmd(String(argv.name), String(argv.directory)),
+  },
+  {
     command: "mcp",
     describe: "Serve a configurable MCP gateway",
     builder: (y: Argv) =>
@@ -57,6 +65,7 @@ const commands = (rest: string[]): CommandModule[] => [
         transport: { type: "string", choices: ["stdio", "http"] },
         mode: { type: "string", choices: ["meta", "tools"] },
         config: { type: "string" },
+        "mount-spec": { type: "string", hidden: true },
         host: { type: "string" },
         port: { type: "number" },
         auth: { type: "string" },

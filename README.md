@@ -60,6 +60,32 @@ Both modes relay upstream MCP resources and prompts through the standard `resour
 
 OpenAPI query arrays use repeated keys by default (`tag=a&tag=b`), respecting form `explode: false`, space-delimited and pipe-delimited array settings. Object query serialization is unsupported.
 
+### Mount MCP tools on Linux (experimental)
+
+`spec mount <registered-mcp> <empty-directory>` runs [upstream MCPFS](https://github.com/openai/mcpfs#build)
+with a tools-only spec gateway over stdio. Use Linux or a FUSE-enabled WSL2 distribution.
+Install the upstream `mcpfs-fusefs` binary on PATH, Bash and FUSE 3 (`/dev/fuse` and
+`fusermount3`). Run the Linux version of spec inside that environment.
+
+```sh
+spec add agno --mcp-http https://docs.agno.com/mcp --allow-tool search_docs
+mkdir -p ~/agno-mount
+spec mount agno ~/agno-mount
+```
+
+In a second shell, inspect and invoke a mounted tool. Filenames include the gateway's
+stable hash suffix.
+
+```sh
+ls ~/agno-mount/tools
+~/agno-mount/tools/agno.search_docs_* --help
+~/agno-mount/tools/agno.search_docs_* --query 'How do I create an Agno agent?'
+```
+
+Tool calls use the registration's credentials and policies. A read-only mount can still
+invoke tools that change upstream data. Press Ctrl-C in the first shell to unmount,
+or run `fusermount3 -u -- ~/agno-mount`. Remount to refresh the tool listing.
+
 ## Install
 
 ```bash
