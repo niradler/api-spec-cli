@@ -67,6 +67,15 @@ with a tools-only spec gateway over stdio. Use Linux or a FUSE-enabled WSL2 dist
 Install the upstream `mcpfs-fusefs` binary on PATH, Bash and FUSE 3 (`/dev/fuse` and
 `fusermount3`). Run the Linux version of spec inside that environment.
 
+OpenAI describes MCPFS as a developer demo. Mount only trusted servers: MCPFS processes
+their catalogs immediately. To try upstream's bundled fixture first, run
+[`./examples/fuse-single/run.sh`](https://github.com/openai/mcpfs/tree/main/examples/fuse-single)
+from the MCPFS checkout.
+
+Use HTTPS for credentials or custom headers. Plain HTTP mounts are anonymous.
+For interactive OAuth, run `spec auth <name>` before mounting. Mounted calls use
+the existing credentials without opening an authentication prompt.
+
 ```sh
 spec add agno --mcp-http https://docs.agno.com/mcp --allow-tool search_docs
 mkdir -p ~/agno-mount

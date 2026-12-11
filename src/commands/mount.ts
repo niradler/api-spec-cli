@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { validateMountEndpoint } from "../mcp-client.ts";
 import { getEntry } from "../registry.ts";
 import { isStandaloneBinary } from "../runtime.ts";
 import { assertSpecName } from "../sources.ts";
@@ -20,7 +21,9 @@ export async function mountCmd(name: string, path: string): Promise<void> {
   if (process.platform !== "linux")
     throw new Error("Experimental MCPFS mounts require Linux. On Windows, run spec inside WSL2.");
   assertSpecName(name);
-  if (getEntry(name)._section !== "mcp") throw new Error("Mount requires a registered MCP server.");
+  const entry = getEntry(name);
+  if (entry._section !== "mcp") throw new Error("Mount requires a registered MCP server.");
+  validateMountEndpoint(entry);
   const directory = realpathSync(path);
   if (mountType(directory) || readdirSync(directory).length)
     throw new Error("Choose an empty directory that is not already mounted.");

@@ -127,6 +127,7 @@ Deny rules checked on spec call.
 Recorded call counts; with a name, that spec's operations ranked. SPEC_NO_USAGE=1 disables.`,
   mount: `spec mount <registered-mcp> <empty-directory>   (experimental)
 Run on Linux or inside WSL2 with /dev/fuse, fusermount3 and mcpfs-fusefs on PATH.
+Mount only trusted servers. Use HTTPS for credentials or custom headers. For interactive OAuth, run spec auth <name> first.
 List the executables in <directory>/tools. Use --help on a tool to inspect its arguments.
 Keep the command in the foreground. Press Ctrl-C to unmount.`,
   mcp: `spec mcp [--transport stdio|http] [--mode meta|tools] [--specs a,b] [--tools a.t1,b.t2] [--labels a,b]

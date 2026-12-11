@@ -44,8 +44,10 @@ const mcpSpec = {
   })),
 };
 const requests = [];
+let mcpRequestCount = 0;
 const upstream = createServer(async (req, res) => {
   if (req.url === "/mcp") {
+    mcpRequestCount++;
     const server = new Server({ name: "fixture", version: "1" }, { capabilities: { tools: {} } });
     server.setRequestHandler(ListToolsRequestSchema, async (request) =>
       request.params?.cursor
@@ -447,6 +449,11 @@ test("should expose only permitted tools from the exact mounted MCP registration
     assert.deepEqual(tools.sort(), [echo, directToolName(`${name}.fail`)].sort());
     const args = { value: 17 };
     assert.equal((await client.callTool({ name: echo, arguments: args })).isError, false);
+    const before = mcpRequestCount;
+    mountedRegistry.mcp[name] = { ...registry.mcp.upstream, headers: { "X-Test": "fixture" } };
+    writeFileSync(file, JSON.stringify(mountedRegistry));
+    assert.equal((await client.callTool({ name: echo, arguments: args })).isError, true);
+    assert.equal(mcpRequestCount, before);
     mountedRegistry.mcp[name] = { ...registry.mcp.upstream, enabled: false };
     writeFileSync(file, JSON.stringify(mountedRegistry));
     assert.equal((await client.callTool({ name: echo, arguments: args })).isError, true);

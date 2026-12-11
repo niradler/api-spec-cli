@@ -13,7 +13,10 @@ export async function mcpCmd(args: string[]): Promise<void> {
   if (mountSpec !== undefined && config.transport !== "stdio")
     throw new Error("MCPFS requires the stdio transport.");
   const log = gatewayLogger(config);
-  const session = createMcpSession({ interactiveAuth: true });
+  const session = createMcpSession({
+    interactiveAuth: mountSpec === undefined,
+    anonymousHttpOnly: mountSpec !== undefined,
+  });
   let close: () => Promise<void>;
   if (config.transport === "http") {
     const gateway = await startGatewayHttp(config, { log, session });
